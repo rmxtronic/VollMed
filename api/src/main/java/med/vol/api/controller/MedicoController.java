@@ -2,6 +2,7 @@ package med.vol.api.controller;
 
 import jakarta.validation.Valid;
 import med.vol.api.medico.*;
+import med.vol.api.service.MedicoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.web.PageableDefault;
@@ -10,19 +11,28 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.data.domain.Pageable;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
 @RequestMapping("/medicos")
 public class MedicoController {
 
-    @Autowired//Para hacer injeccion de dependencias pero no es recomendada. Esto se deberia hacer un setter
-    private MedicoRepository medicoRepository;
+    private final MedicoService medicoService;
+
+    public MedicoController(MedicoService medicoService){
+        this.medicoService = medicoService;
+    }
 
     @PostMapping
-    public void registrarMedico(@RequestBody @Valid DatosRegistroMedico datosRegistroMedico) {
-        System.out.println(datosRegistroMedico);
-        medicoRepository.save(new Medico(datosRegistroMedico));
+    public ResponseEntity<DatosListadoMedico> registrarMedico(@RequestBody @Valid DatosRegistroMedico datosRegistroMedico) {
+        Medico medico = medicoService.registrar(datosRegistroMedico);
+        var datosRespuesta = new DatosListadoMedico(medico);
+
+        // Devuelve 201 Created y la ubicación del nuevo recurso
+        return ResponseEntity
+                .created(URI.create("/medicos/" + medico.getId()))
+                .body(datosRespuesta);
     }
 
     @GetMapping
@@ -30,8 +40,7 @@ public class MedicoController {
 //    return medicoRepository.findAll().stream().map(DatosListadoMedico::new).toList();
 
     public Page<DatosListadoMedico> listadoMedicos(@PageableDefault(size = 2) Pageable paginacion) {
-        return medicoRepository.findAll(paginacion)
-                .map(DatosListadoMedico::new);
+        return medicoService.listar(paginacion);
     }
 
     @PutMapping("/{id}")
@@ -40,20 +49,14 @@ public class MedicoController {
             @PathVariable Long id,
             @RequestBody DatosActualizarMedico datos) {
 
-        Medico medicoExistente = medicoRepository.getReferenceById(id);
-        medicoExistente.actualizarDatos(datos);
-
-        return ResponseEntity.ok(new DatosListadoMedico(medicoExistente));
+        Medico medicoActualizado = medicoService.actualizar(id, datos);
+        return ResponseEntity.ok(new DatosListadoMedico(medicoActualizado));
     }
 
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity eliminarMedico(@PathVariable Long id) {
-        // Verificar si el médico existe antes de eliminar
-        var medico = medicoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Médico no encontrado"));
-
-        medicoRepository.delete(medico);
+    public ResponseEntity<Void> eliminarMedico(@PathVariable Long id) {
+        medicoService.eliminar(id);
         return ResponseEntity.noContent().build();  // HTTP 204 sin contenido
     }
 }
